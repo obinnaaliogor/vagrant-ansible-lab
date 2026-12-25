@@ -126,3 +126,42 @@ ssh ubuntu@192.168.56.12    # node2 (if ubuntu user created)
 - **VMware Fusion** is the best option — full ARM support with private networking.
 - The `bento/ubuntu-22.04` box auto-selects the ARM64 variant on Apple Silicon.
 - Default user is `vagrant` (not `ubuntu`) on bento boxes.
+
+## Germany Paperwork web VM
+
+The `web` VM runs the Germany Paperwork application with Docker Compose and Nginx. It uses the application repository at `../germany-paperwork-assistant` through an rsync synced folder.
+
+Start the VM:
+
+```bash
+vagrant up web --provider=vmware_desktop
+vagrant rsync web
+vagrant provision web
+```
+
+The VM uses private address `192.168.56.13` and forwards the Mac's ports 80 and 443 to the VM. The application is available locally through Nginx after provisioning. PostgreSQL is not exposed outside the VM.
+
+For public access, point these Route 53 records at the Mac's current public IPv4 address and forward TCP ports 80 and 443 from the router to the Mac:
+
+```text
+A      germanypaperwork.de       <public-ipv4>
+CNAME  www                      germanypaperwork.de
+```
+
+After DNS and router forwarding are ready, issue HTTPS certificates:
+
+```bash
+bash enable-tls.sh you@example.com
+```
+
+Keep the Mac awake while the pilot is running in a separate terminal:
+
+```bash
+bash keep-awake.sh
+```
+
+`caffeinate` prevents idle sleep but does not protect against reboots, power loss, VMware failures, or a changing ISP address. The current public IPv4 address can be checked with:
+
+```bash
+curl -4 https://api.ipify.org
+```

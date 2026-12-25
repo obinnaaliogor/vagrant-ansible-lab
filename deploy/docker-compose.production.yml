@@ -1,0 +1,43 @@
+services:
+  web:
+    build: ./app
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-paperwork}:${POSTGRES_PASSWORD:-paperwork}@db:5432/${POSTGRES_DB:-paperwork}
+      TRUSTED_PROXY: "true"
+      RATE_LIMIT_SALT: ${RATE_LIMIT_SALT:-local-development-only}
+    depends_on:
+      db-migrate:
+        condition: service_completed_successfully
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-paperwork}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-paperwork}
+      POSTGRES_DB: ${POSTGRES_DB:-paperwork}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-paperwork} -d ${POSTGRES_DB:-paperwork}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  db-migrate:
+    image: postgres:16-alpine
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-paperwork}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./db/migrations:/migrations:ro
+    command: >-
+      sh -c 'for migration in /migrations/*.sql; do
+      psql --host=db --username="${POSTGRES_USER:-paperwork}"
+      --dbname="${POSTGRES_DB:-paperwork}" --set=ON_ERROR_STOP=1
+      --file="$$migration" || exit 1; done'
+    restart: "no"
+volumes:
+  pgdata:
