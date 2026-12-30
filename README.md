@@ -141,27 +141,37 @@ vagrant provision web
 
 The VM uses private address `192.168.56.13` and forwards the Mac's ports 80 and 443 to the VM. The application is available locally through Nginx after provisioning. PostgreSQL is not exposed outside the VM.
 
-For public access, point these Route 53 records at the Mac's current public IPv4 address and forward TCP ports 80 and 443 from the router to the Mac:
+## Public access through Cloudflare Tunnel
 
-```text
-A      germanypaperwork.de       <public-ipv4>
-CNAME  www                      germanypaperwork.de
-```
+The pilot is exposed with a Cloudflare Tunnel, so the router needs no port forwarding and the Mac needs no public IP. Traffic flows Cloudflare edge, `cloudflared` in the VM, Nginx on port 80, then the app on `127.0.0.1:3000`.
 
-After DNS and router forwarding are ready, issue HTTPS certificates:
+1. In Cloudflare Zero Trust, create a tunnel and add two published routes, both HTTP to `localhost:80`: `germanypaperwork.de` and `www.germanypaperwork.de`.
+2. Create proxied CNAME records for both names pointing at `<tunnel-id>.cfargotunnel.com`.
+3. Save the tunnel token in `~/.cloudflared-tunnel-token` (`chmod 600`) or export `CF_TUNNEL_TOKEN`, then run:
 
 ```bash
-bash enable-tls.sh you@example.com
+bash enable-tunnel.sh
 ```
 
-Keep the Mac awake while the pilot is running in a separate terminal:
+The script installs `cloudflared` in the `web` VM, writes `/etc/cloudflared/token` and enables the systemd service. Do not commit the token.
+
+The VM resolver is set to `1.1.1.1` and `1.0.0.1` in `/etc/systemd/resolved.conf.d/cloudflare.conf`. The default VMware resolver returns one SRV record, and `cloudflared` needs at least two regions.
+
+Check the result:
+
+```bash
+vagrant ssh web -c 'systemctl is-active cloudflared nginx docker'
+curl -I https://germanypaperwork.de/en
+```
+
+Keep the Mac awake while the pilot is running, in a separate terminal:
 
 ```bash
 bash keep-awake.sh
 ```
 
-`caffeinate` prevents idle sleep but does not protect against reboots, power loss, VMware failures, or a changing ISP address. The current public IPv4 address can be checked with:
+`caffeinate` prevents idle sleep but does not protect against reboots, power loss or VMware failures.
 
-```bash
-curl -4 https://api.ipify.org
-```
+`enable-tls.sh` (Let's Encrypt through Nginx) is only for exposing the Mac directly with router port forwarding. It is not needed with the tunnel.
+
+Full details and troubleshooting are in `docs/deployment.md` in the `germany-paperwork-assistant` repository.
